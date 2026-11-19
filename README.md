@@ -80,10 +80,13 @@ Para la primera instalación necesitas cable USB con depuración USB activa en e
 teléfono.
 
 El APK queda en `app/build/outputs/apk/<buildType>/` con el nombre
-**`buk-auto-marca-<buildType>.apk`** (`buk-auto-marca-debug.apk`,
-`buk-auto-marca-release.apk`) — no el `app-<buildType>.apk` por defecto de AGP. El
-renombrado está en el bloque `androidComponents { onVariants { … } }` de
-`app/build.gradle.kts` y se aplica en cada build, sin pasos manuales.
+**`buk-auto-marca-<buildType>-<versionName>.apk`**
+(`buk-auto-marca-debug-0.1.1.apk`, `buk-auto-marca-release-0.1.1.apk`) — no el
+`app-<buildType>.apk` por defecto de AGP. El renombrado está en el bloque
+`androidComponents { onVariants { … } }` de `app/build.gradle.kts` y se aplica en
+cada build, sin pasos manuales. La versión del nombre sale de la constante
+`nombreVersion` de ese mismo archivo, que es la misma que alimenta
+`defaultConfig.versionName`: no hay dos sitios que puedan quedar desalineados.
 
 ```bash
 ./gradlew test                   # 134 tests unitarios (JVM, sin dispositivo)
@@ -92,10 +95,12 @@ renombrado está en el bloque `androidComponents { onVariants { … } }` de
 
 Ver §8 para qué cubre cada suite y, sobre todo, qué **no** cubre.
 
-> **Sobre `versionName`.** Quedó fijo en `0.1.0` durante todo el desarrollo. Si
-> instalas varios builds durante pruebas, `adb shell dumpsys package cl.automarca.buk |
-> grep versionName` **no te va a decir cuál está instalado**. Usa el hash de commit o
-> el SHA-256 del APK.
+> **Sobre `versionName`.** Hoy va en `0.1.1` y solo se mueve entre releases. El
+> nombre del APK lo incluye, así que un archivo suelto se identifica solo. Lo que
+> eso **no** resuelve es cuál de varios builds de la *misma* versión quedó
+> instalado: durante unas pruebas, `adb shell dumpsys package cl.automarca.buk |
+> grep versionName` dirá `0.1.1` para todos. Para distinguirlos sigue haciendo
+> falta el hash de commit o el SHA-256 del APK.
 
 > **Sobre AGP 9 y KSP.** `gradle.properties` fija
 > `android.disallowKotlinSourceSets=false`. AGP 9 trae compilación Kotlin incorporada y

@@ -1,3 +1,7 @@
+// Unica fuente del numero de version: la lee `defaultConfig` y tambien el nombre
+// del APK, asi no pueden separarse.
+val nombreVersion = "0.1.1"
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -17,7 +21,7 @@ android {
         minSdk = 30
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = nombreVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
@@ -30,13 +34,23 @@ android {
     buildFeatures { compose = true }
 }
 
-// Renombra el APK de cada variante a buk-auto-marca-<buildType>.apk en lugar del
-// app-<buildType>.apk que AGP genera por defecto. `outputFileName` es API publica de
-// `VariantOutput` desde AGP 9, asi que no hace falta castear a VariantOutputImpl.
+// Renombra el APK de cada variante a buk-auto-marca-<buildType>-<versionName>.apk
+// en lugar del app-<buildType>.apk que AGP genera por defecto.
+//
+// La version va en el nombre porque el APK viaja solo: descargado, adjunto en un
+// chat, o guardado en Descargas hace una semana junto a otros tres. Sin ella hay
+// que instalarlo para saber cual es — y `versionName` solo se mueve entre
+// releases, asi que durante las pruebas de una misma version el nombre sigue
+// repitiendose (ver la nota del README sobre eso).
+//
+// `outputFileName` es API publica de `VariantOutput` desde AGP 9, asi que no hace
+// falta castear a VariantOutputImpl.
 androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
-            output.outputFileName.set("buk-auto-marca-${variant.buildType ?: variant.name}.apk")
+            output.outputFileName.set(
+                "buk-auto-marca-${variant.buildType ?: variant.name}-$nombreVersion.apk",
+            )
         }
     }
 }
