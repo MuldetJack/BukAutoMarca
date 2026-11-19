@@ -3,6 +3,8 @@ package cl.automarca.buk.notify
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import androidx.core.app.NotificationCompat
 import cl.automarca.buk.domain.MarkOutcome
 import cl.automarca.buk.domain.MarkType
@@ -14,8 +16,36 @@ class Notifier(private val context: Context) {
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     init {
+        // El canal de éxito vivía en IMPORTANCE_LOW, o sea mudo: la entrada o la
+        // salida —lo único que el usuario está esperando— era el único desenlace que
+        // ocurría en silencio, mientras duda y fallo ya sonaban por su
+        // IMPORTANCE_HIGH. Sube a IMPORTANCE_DEFAULT: suena y vibra, pero no irrumpe
+        // como heads-up, porque la marca ya ocurrió y no hay nada que decidir.
+        //
+        // El id es nuevo a propósito. La importancia de un canal es inmutable una vez
+        // creado —el sistema ignora el valor de las llamadas siguientes para respetar
+        // lo que el usuario haya ajustado a mano—, así que reusar "marcas_exito"
+        // habría dejado mudas para siempre justo las instalaciones que ya existen. Se
+        // borra el canal viejo para no dejar dos "Marcas exitosas" en los ajustes del
+        // sistema, uno de ellos muerto.
+        manager.deleteNotificationChannel(CANAL_EXITO_LEGADO)
         listOf(
-            NotificationChannel(CANAL_EXITO, "Marcas exitosas", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CANAL_EXITO, "Marcas exitosas", NotificationManager.IMPORTANCE_DEFAULT)
+                .apply {
+                    // Explícito y no heredado de la importancia: deja el sonido
+                    // anclado al canal, y declara que esto es un evento de
+                    // notificación — así respeta el modo silencio, el volumen de
+                    // notificaciones y el No molestar del teléfono, que es lo que
+                    // corresponde para algo que suena a las 09:00 y a las 18:00.
+                    setSound(
+                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                        AudioAttributes.Builder()
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                            .build(),
+                    )
+                    enableVibration(true)
+                },
             NotificationChannel(CANAL_DUDA, "Marcas sin confirmar", NotificationManager.IMPORTANCE_HIGH),
             NotificationChannel(CANAL_FALLO, "Marcas fallidas", NotificationManager.IMPORTANCE_HIGH),
             NotificationChannel(CANAL_INFO, "Marcas no intentadas", NotificationManager.IMPORTANCE_LOW),
@@ -124,7 +154,10 @@ class Notifier(private val context: Context) {
     }
 
     private companion object {
-        const val CANAL_EXITO = "marcas_exito"
+        const val CANAL_EXITO = "marcas_exito_v2"
+
+        /** Canal mudo (IMPORTANCE_LOW) de las versiones anteriores a [CANAL_EXITO]. */
+        const val CANAL_EXITO_LEGADO = "marcas_exito"
         const val CANAL_DUDA = "marcas_duda"
         const val CANAL_FALLO = "marcas_fallo"
         const val CANAL_INFO = "marcas_abstencion"
