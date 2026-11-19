@@ -9,8 +9,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * Máquina de estados: HOME → LAUNCH → AWAIT_SCREEN → SETTLE → LOCATE → TAP →
- * VERIFY → HOME. Cada estado tiene su propio timeout y su propia causa de fallo.
+ * Máquina de estados: HOME → LAUNCH → AWAIT_SCREEN → LOCATE → SETTLE →
+ * RELOCATE → TAP → VERIFY → HOME. Cada estado tiene su propio timeout y su
+ * propia causa de fallo.
  *
  * El home que abre y el que cierra NO son simetría decorativa. El de cierre es
  * el que importa: terminar dejando la pantalla de marcar de Buk al frente deja
@@ -64,11 +65,19 @@ class MarkRunner(
         finder.esperarPorId(ID_RAIZ, TIMEOUT_PANTALLA_MS)
             ?: return MarkOutcome.Fallo(Estado.AWAIT_SCREEN, Causa.PANTALLA_NO_CARGA)
 
-        // SETTLE — que el nodo exista NO significa que se pueda tocar: Buk publica
-        // el DOM completo mientras su loader sigue tapando la pantalla (ver
-        // [Estabilizador], con la traza de hardware del 2026-11-19). Sin esta
-        // espera, el disparo automático tocaba a ~940 ms del startActivity y el
-        // gesto no aterrizaba en nada.
+        // LOCATE — por id desnudo, con respaldo por texto visible.
+        localizar(req) ?: return MarkOutcome.Fallo(Estado.LOCATE, Causa.BOTON_NO_ENCONTRADO)
+
+        // SETTLE — DESPUÉS de localizar, y ese orden es el arreglo entero.
+        //
+        // Que el nodo exista NO significa que se pueda tocar: Buk publica el DOM
+        // completo mientras su loader sigue tapando la pantalla. Pero estabilizar
+        // ANTES de localizar no sirve —fue el primer intento, 2026-11-19— porque
+        // en frío Buk pasa por una pantalla intermedia (`wrapper` + `loading`)
+        // que se queda quieta ocho segundos sin contener el botón: la espera se
+        // daba por satisfecha ahí, y cuando el botón por fin aparecía ya no
+        // quedaba ninguna compuerta. Lo que hay que aquietar es la pantalla QUE
+        // CONTIENE el botón.
         //
         // No se aborta si devuelve false: una pantalla que no se aquieta en
         // TIMEOUT_ESTABILIDAD_MS igual puede ser tocable, y no marcar nunca es
@@ -76,11 +85,14 @@ class MarkRunner(
         // Verifier y el reintento de 2 minutos.
         estabilizador.esperarQuieto(TIMEOUT_ESTABILIDAD_MS)
 
-        // LOCATE — por id desnudo, con respaldo por texto visible.
-        val boton = finder.esperarPorId(req.tipo.viewId, TIMEOUT_BOTON_MS)
-            ?: finder.esperarPorTexto(req.tipo.textoVisible, TIMEOUT_BOTON_MS)
+        // RELOCATE — los bounds de antes de estabilizar pueden haber quedado
+        // viejos; tocar coordenadas viejas es errarle al botón. Se vuelve a leer.
+        val boton = localizar(req)
             ?: return MarkOutcome.Fallo(Estado.LOCATE, Causa.BOTON_NO_ENCONTRADO)
 
+        // El ensayo informa las coordenadas DEFINITIVAS, y de paso recorre la
+        // misma espera que la marca real: un ensayo que se saltara la
+        // estabilización mediría un tiempo que la corrida real no tiene.
         if (ensayo) return MarkOutcome.Ensayo(boton.bounds.centroX, boton.bounds.centroY)
 
         // TAP
@@ -103,6 +115,10 @@ class MarkRunner(
             )
         }
     }
+
+    private suspend fun localizar(req: MarkRequest): NodeRef? =
+        finder.esperarPorId(req.tipo.viewId, TIMEOUT_BOTON_MS)
+            ?: finder.esperarPorTexto(req.tipo.textoVisible, TIMEOUT_BOTON_MS)
 
     private companion object {
         const val ID_RAIZ = "wrapper"

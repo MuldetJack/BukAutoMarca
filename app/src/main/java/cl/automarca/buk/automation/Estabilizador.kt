@@ -59,14 +59,17 @@ class Estabilizador(
     }
 
     /**
-     * Por prefijo y no por el id exacto `loader-progress-div`: es el único loader
-     * que se observó, pero el costo de esperar de más a un id hermano es una
-     * marca un segundo más tarde, y el de no esperarlo es la marca que no ocurre.
+     * Por prefijo y no por ids exactos. Buk usa al menos dos —`loader-progress-div`
+     * y `loading`— y el prefijo arrancó siendo `loader`, que no cubre al segundo:
+     * `"loading".startsWith("loader")` es `false`, por la `i`. Ese detalle costó
+     * una corrida entera el 2026-11-19. `load` cubre a los dos y a sus hermanos;
+     * el costo de esperar de más a un id que no era un loader es una marca un
+     * segundo más tarde, y el de no esperarlo es la marca que no ocurre.
      */
     private fun cargando(arbol: NodeRef): Boolean =
         arbol.recorrer().any { it.viewId?.startsWith(PREFIJO_CARGA) == true }
 
     private companion object {
-        const val PREFIJO_CARGA = "loader"
+        const val PREFIJO_CARGA = "load"
     }
 }

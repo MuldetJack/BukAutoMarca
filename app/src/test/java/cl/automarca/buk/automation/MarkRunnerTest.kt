@@ -202,6 +202,52 @@ class MarkRunnerTest {
         assertEquals(listOf("home", "lanzar", "home"), esc.eventos)
     }
 
+    /**
+     * Arranque en frio, medido en hardware el 2026-11-19 con `am force-stop` sobre
+     * Buk. La forma del arbol en el tiempo es la de esa traza:
+     *
+     * ```
+     * t= 3392ms  wrapper + loader-progress-div
+     * t= 4592ms  wrapper + loading + version-label   <- intermedia, y ESTABLE
+     * t=12252ms  ... + loader-progress-div
+     * t=12614ms  entrada + salida, sin loader        <- recien aca esta el boton
+     * ```
+     *
+     * La primera version del arreglo estabilizaba ANTES de localizar, asi que se
+     * daba por satisfecha sobre esa pantalla intermedia —que no contiene el
+     * boton— y cuando el boton aparecia 8 s despues no quedaba ninguna compuerta:
+     * se tapeaba a primera vista, que es el bug original entrando por otra puerta.
+     * Lo que hay que estabilizar es la pantalla QUE CONTIENE el boton.
+     */
+    @Test
+    fun `no toca el boton apenas aparece tras una pantalla intermedia estable`() = runTest {
+        val intermedia = NodeRef(
+            "wrapper", null, Bounds(0, 0, 1080, 2412), false,
+            hijos = listOf(NodeRef("loading", null, Bounds(0, 0, 1080, 2412), false)),
+        )
+        val esc = Escenario(
+            inicial = colapsado,
+            trasTap = expandido,
+            reloj = { testScheduler.currentTime },
+            arbolEnT = { t ->
+                when {
+                    // Intermedia y quieta: tiene `wrapper`, no tiene el boton.
+                    t < 1_000 -> intermedia
+                    // El boton ya esta, pero el loader sigue encima.
+                    t < 1_800 -> conLoader(colapsado)
+                    else -> colapsado
+                }
+            },
+        )
+        val outcome = esc.runner().ejecutar(peticion, ensayo = false)
+        assertEquals("debe tocar exactamente una vez", 1, esc.taps)
+        assertTrue(
+            "tocó a los ${esc.tapEnMs} ms, con el loader de Buk todavía encima",
+            esc.tapEnMs >= 1_800,
+        )
+        assertTrue("fue $outcome", outcome is MarkOutcome.Exito)
+    }
+
     @Test
     fun `indeterminado si el tap se despacha pero nada cambia`() = runTest {
         val esc = Escenario(inicial = colapsado, trasTap = null)
