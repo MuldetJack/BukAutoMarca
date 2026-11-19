@@ -64,6 +64,12 @@ Si abres el proyecto en Android Studio, se genera solo y puedes saltarte este pa
 Para la primera instalación necesitas cable USB con depuración USB activa en el
 teléfono.
 
+El APK queda en `app/build/outputs/apk/<buildType>/` con el nombre
+**`buk-auto-marca-<buildType>.apk`** (`buk-auto-marca-debug.apk`,
+`buk-auto-marca-release.apk`) — no el `app-<buildType>.apk` por defecto de AGP. El
+renombrado está en el bloque `androidComponents { onVariants { … } }` de
+`app/build.gradle.kts` y se aplica en cada build, sin pasos manuales.
+
 ```bash
 ./gradlew test                   # 131 tests unitarios (JVM, sin dispositivo)
 ./gradlew connectedAndroidTest   # 15 tests instrumentados (requiere dispositivo)

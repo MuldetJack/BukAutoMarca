@@ -30,6 +30,17 @@ android {
     buildFeatures { compose = true }
 }
 
+// Renombra el APK de cada variante a buk-auto-marca-<buildType>.apk en lugar del
+// app-<buildType>.apk que AGP genera por defecto. `outputFileName` es API publica de
+// `VariantOutput` desde AGP 9, asi que no hace falta castear a VariantOutputImpl.
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("buk-auto-marca-${variant.buildType ?: variant.name}.apk")
+        }
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(platform(libs.androidx.compose.bom))
