@@ -7,11 +7,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Path
+import android.os.SystemClock
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.ContextCompat
 import cl.automarca.buk.domain.MarkOutcome
 import cl.automarca.buk.domain.MarkRequest
+import cl.automarca.buk.domain.MarkType
 import cl.automarca.buk.scheduler.GestorDiferidas
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -54,6 +57,10 @@ class BukAccessibilityService : AccessibilityService() {
      */
     @Volatile
     private var receptorRegistrado = false
+
+    /** Instante de inicio de la ejecucion en curso, base de [traza]. */
+    @Volatile
+    private var relojTraza = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -100,11 +107,22 @@ class BukAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     suspend fun ejecutar(req: MarkRequest, ensayo: Boolean): MarkOutcome {
-        val source = TreeSource { rootInActiveWindow?.let(::aNodeRef) }
+        // Reloj relativo al inicio de la ejecucion: en esta automatizacion el
+        // CUANDO es el dato (ver traza(), y el bug del 2026-11-19).
+        val t0 = SystemClock.elapsedRealtime()
+        relojTraza = t0
+        val source = TreeSource {
+            val raiz = rootInActiveWindow
+            val arbol = raiz?.let(::aNodeRef)
+            traza(t0, raiz?.packageName?.toString(), arbol)
+            arbol
+        }
         return MarkRunner(
             launcher = ::lanzarBuk,
+            home = ::irAlHome,
             source = source,
             finder = NodeFinder(source),
+            estabilizador = Estabilizador(source),
             tapper = Tapper(clicker = ::clickPorId, gestos = ::tap),
             verifier = Verifier(),
         ).ejecutar(req, ensayo)
@@ -113,15 +131,66 @@ class BukAccessibilityService : AccessibilityService() {
     private fun lanzarBuk(): Boolean {
         val intent = packageManager.getLaunchIntentForPackage(PAQUETE_BUK) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        return runCatching { startActivity(intent) }.isSuccess
+        val ok = runCatching { startActivity(intent) }.isSuccess
+        Log.i(TAG_TRAZA, "t=${desdeInicio()}ms startActivity(Buk) ok=$ok")
+        return ok
     }
+
+    /**
+     * Deja el launcher al frente. `performGlobalAction` es el único camino que un
+     * servicio de accesibilidad tiene para esto sin permisos extra, y no requiere
+     * que la app tenga nada en primer plano.
+     */
+    private fun irAlHome(): Boolean {
+        val ok = runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }.getOrDefault(false)
+        Log.i(TAG_TRAZA, "t=${desdeInicio()}ms GLOBAL_ACTION_HOME ok=$ok")
+        return ok
+    }
+
+    /**
+     * Una linea por sondeo del arbol: cuanto va corrido, de que app es la ventana
+     * activa, cuantos nodos tiene y donde estan los botones.
+     *
+     * Esta app toca un boton en segundo plano, de noche, sin nadie mirando: cuando
+     * falla, lo unico que queda es una fila de historial que dice "se despacho el
+     * tap" sin decir CONTRA QUE. Esta traza es lo que convirtio ese INDETERMINADO
+     * del 2026-11-19 18:00 en una causa concreta — Buk publicaba
+     * `loader-progress-div` junto con los botones — en una sola corrida.
+     */
+    private fun traza(t0: Long, paqueteRaiz: String?, arbol: NodeRef?) {
+        val ms = SystemClock.elapsedRealtime() - t0
+        val nodos = arbol?.recorrer()?.count() ?: 0
+        // Por MarkType y no por literales: los ids de los botones ya viven ahí, y
+        // una traza que mienta sobre cuál busca la automatización no sirve de nada.
+        val botones = MarkType.entries.joinToString(" ") { tipo ->
+            val bounds = arbol?.recorrer()?.firstOrNull { it.viewId == tipo.viewId }?.bounds
+            "${tipo.viewId}=$bounds"
+        }
+        val ids = arbol?.recorrer()
+            ?.mapNotNull { it.viewId ?: it.texto?.take(12) }
+            ?.take(14)?.joinToString(",") ?: ""
+        val ventanas = runCatching {
+            windows.joinToString(" ") { w ->
+                "[pkg=${w.root?.packageName} act=${w.isActive} foc=${w.isFocused} tipo=${w.type}]"
+            }
+        }.getOrElse { "ERR:${it.javaClass.simpleName}" }
+        Log.i(
+            TAG_TRAZA,
+            "t=${ms}ms pkgRaiz=$paqueteRaiz nodos=$nodos " +
+                "$botones ventanas=$ventanas ids=$ids",
+        )
+    }
+
+    private fun desdeInicio(): Long = SystemClock.elapsedRealtime() - relojTraza
 
     private suspend fun clickPorId(viewId: String): Boolean {
         val nodo = rootInActiveWindow
             ?.findAccessibilityNodeInfosByViewId(viewId)
             ?.firstOrNull()
             ?: return false
-        return nodo.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val ok = nodo.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        Log.i(TAG_TRAZA, "t=${desdeInicio()}ms ACTION_CLICK id=$viewId ok=$ok")
+        return ok
     }
 
     private suspend fun tap(x: Int, y: Int): Boolean =
@@ -132,19 +201,23 @@ class BukAccessibilityService : AccessibilityService() {
                 DURACION_TAP_MS,
             )
             val gesto = GestureDescription.Builder().addStroke(trazo).build()
+            Log.i(TAG_TRAZA, "t=${desdeInicio()}ms dispatchGesture -> ($x, $y)")
             val despachado = dispatchGesture(
                 gesto,
                 object : GestureResultCallback() {
                     override fun onCompleted(d: GestureDescription?) {
+                        Log.i(TAG_TRAZA, "t=${desdeInicio()}ms gesto onCompleted")
                         if (cont.isActive) cont.resume(true)
                     }
 
                     override fun onCancelled(d: GestureDescription?) {
+                        Log.i(TAG_TRAZA, "t=${desdeInicio()}ms gesto onCancelled")
                         if (cont.isActive) cont.resume(false)
                     }
                 },
                 null,
             )
+            if (!despachado) Log.i(TAG_TRAZA, "t=${desdeInicio()}ms dispatchGesture RECHAZADO")
             if (!despachado && cont.isActive) cont.resume(false)
         }
 
@@ -168,6 +241,9 @@ class BukAccessibilityService : AccessibilityService() {
     companion object {
         const val PAQUETE_BUK = "cl.buk.asistencia.personal"
         private const val DURACION_TAP_MS = 60L
+
+        /** Etiqueta de la traza; `adb logcat -s BukAutoMarca` la aisla. */
+        private const val TAG_TRAZA = "BukAutoMarca"
 
         @Volatile
         var instancia: BukAccessibilityService? = null

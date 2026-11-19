@@ -86,7 +86,7 @@ renombrado está en el bloque `androidComponents { onVariants { … } }` de
 `app/build.gradle.kts` y se aplica en cada build, sin pasos manuales.
 
 ```bash
-./gradlew test                   # 131 tests unitarios (JVM, sin dispositivo)
+./gradlew test                   # 134 tests unitarios (JVM, sin dispositivo)
 ./gradlew connectedAndroidTest   # 15 tests instrumentados (requiere dispositivo)
 ```
 
@@ -336,7 +336,7 @@ suerte, no por diseño.
 Queda pendiente observar, como mínimo: el camino defer → unlock → ejecutar, el camino de
 expiración, el comportamiento real de `isKeyguardLocked()` con la pantalla apagada en
 ColorOS, y el caso sin servicio de accesibilidad activo. Hasta que eso ocurra, lo único
-que se sabe de esta función es que compila, pasa 131 tests unitarios y sobrevivió una
+que se sabe de esta función es que compila, pasa 134 tests unitarios y sobrevivió una
 revisión — nada de lo cual es evidencia de que funcione en el teléfono.
 
 ---
@@ -452,7 +452,7 @@ este equipo, con esta firma, no fue así.
 
 ## 8. Testing
 
-- **131 tests unitarios** (JVM, sin dispositivo) sobre la lógica pura: `MarkScheduler.
+- **134 tests unitarios** (JVM, sin dispositivo) sobre la lógica pura: `MarkScheduler.
   proximaMarca` (calendario, zona horaria `America/Santiago` con `ZonedDateTime`, no
   aritmética sobre epoch — Chile tiene horario de verano), `GuardaEjecucion`,
   `PoliticaDiferida`, `Verifier`, `NodeFinder`, `GestorDiferidas` (con un repositorio

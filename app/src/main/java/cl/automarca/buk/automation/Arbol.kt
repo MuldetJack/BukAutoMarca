@@ -21,6 +21,15 @@ data class NodeRef(
     }
 }
 
+/**
+ * Firma estructural del árbol: ids, textos y bounds de todos los nodos. Dos
+ * huellas iguales son, a los efectos de la automatización, la misma pantalla.
+ * Vive acá y no dentro de [Verifier] porque [Estabilizador] necesita exactamente
+ * la misma noción de "no cambió nada" antes del tap que [Verifier] después.
+ */
+fun NodeRef.huella(): String =
+    recorrer().joinToString("|") { "${it.viewId}/${it.texto}/${it.bounds}" }
+
 fun interface TreeSource {
     /** Árbol de la ventana activa, o null si no hay ninguna disponible. */
     fun snapshot(): NodeRef?

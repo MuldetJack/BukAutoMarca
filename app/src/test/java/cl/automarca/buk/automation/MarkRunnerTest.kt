@@ -34,6 +34,17 @@ class MarkRunnerTest {
     private val expandido get() = arbol(Bounds(60, 400, 1020, 560))
 
     /**
+     * El mismo árbol, con el loader de Buk encima. Buk es Cordova: publica el DOM
+     * completo —`wrapper`, `entrada`, bounds definitivos— mientras
+     * `loader-progress-div` sigue tapando la pantalla. Medido en hardware el
+     * 2026-11-19: los botones aparecen a ~1063 ms del `startActivity` con el
+     * loader presente, y recién a ~1098 ms sin él.
+     */
+    private fun conLoader(base: NodeRef) = base.copy(
+        hijos = base.hijos + NodeRef("loader-progress-div", null, Bounds(0, 0, 1080, 2412), false),
+    )
+
+    /**
      * El árbol cambia CUANDO ocurre el tap, no por número de llamada: así el
      * escenario modela la app real y los tests no dependen de cuántas veces
      * MarkRunner consulte el árbol.
@@ -43,22 +54,51 @@ class MarkRunnerTest {
         val trasTap: NodeRef? = null,
         val lanza: Boolean = true,
         val tapOk: Boolean = true,
+        /** Reloj virtual del test; null cuando el escenario no depende del tiempo. */
+        val reloj: (() -> Long)? = null,
+        /** Árbol en función del tiempo; tiene prioridad sobre [actual]. */
+        val arbolEnT: ((Long) -> NodeRef?)? = null,
     ) {
         var actual: NodeRef? = inicial
         var taps = 0
 
-        private val source = TreeSource { actual }
+        /** Bitácora ordenada de efectos: "home", "lanzar", "tap". */
+        val eventos = mutableListOf<String>()
+
+        /** Instante virtual del tap, para afirmar CUÁNDO se tocó y no solo que se tocó. */
+        var tapEnMs: Long = -1
+
+        private val source = TreeSource {
+            val t = reloj?.invoke()
+            if (arbolEnT != null && t != null && taps == 0) arbolEnT.invoke(t) else actual
+        }
 
         fun runner(): MarkRunner {
             val tapper = Tapper(
                 clicker = { false },
                 gestos = { _, _ ->
                     taps++
+                    eventos += "tap"
+                    tapEnMs = reloj?.invoke() ?: -1
                     if (tapOk && trasTap != null) actual = trasTap
                     tapOk
                 },
             )
-            return MarkRunner({ lanza }, source, NodeFinder(source), tapper, Verifier())
+            return MarkRunner(
+                launcher = {
+                    eventos += "lanzar"
+                    lanza
+                },
+                home = {
+                    eventos += "home"
+                    true
+                },
+                source = source,
+                finder = NodeFinder(source),
+                estabilizador = Estabilizador(source),
+                tapper = tapper,
+                verifier = Verifier(),
+            )
         }
     }
 
@@ -113,6 +153,53 @@ class MarkRunnerTest {
             MarkOutcome.Fallo(Estado.TAP, Causa.TAP_FALLIDO),
             esc.runner().ejecutar(peticion, ensayo = false),
         )
+    }
+
+    /**
+     * La regresión del 2026-11-19 18:00: disparo automático, Buk viene de segundo
+     * plano, `MarkRunner` encuentra `entrada` en cuanto el WebView publica el DOM y
+     * despacha el gesto a ~940 ms del `startActivity` — contra una pantalla que
+     * todavía mostraba `loader-progress-div`. El gesto se despachó bien
+     * (`onCompleted`), no aterrizó en nada, y la marca no quedó registrada en Buk.
+     */
+    @Test
+    fun `no toca mientras Buk sigue mostrando su loader`() = runTest {
+        val esc = Escenario(
+            inicial = colapsado,
+            trasTap = expandido,
+            reloj = { testScheduler.currentTime },
+            arbolEnT = { t -> if (t < 1_000) conLoader(colapsado) else colapsado },
+        )
+        val outcome = esc.runner().ejecutar(peticion, ensayo = false)
+        assertEquals("debe tocar exactamente una vez", 1, esc.taps)
+        assertTrue(
+            "tocó a los ${esc.tapEnMs} ms, con el loader de Buk todavía en pantalla",
+            esc.tapEnMs >= 1_000,
+        )
+        assertTrue("fue $outcome", outcome is MarkOutcome.Exito)
+    }
+
+    /**
+     * Dejar Buk al frente al terminar es una trampa cargada: la pantalla de marcar
+     * queda expuesta a cualquier toque posterior —del usuario, del bolsillo, o de
+     * un `adb input tap` a ciegas, que fue exactamente como se marcó una ENTRADA
+     * no deseada el 2026-11-19 a las 18:24— y el toque va directo a un botón que
+     * alimenta nómina. Por eso el home es un corchete: antes de lanzar, para
+     * arrancar siempre desde el mismo estado, y después de ejecutar, pase lo que
+     * pase.
+     */
+    @Test
+    fun `deja el home al frente antes de lanzar y despues de marcar`() = runTest {
+        val esc = Escenario(inicial = colapsado, trasTap = expandido)
+        esc.runner().ejecutar(peticion, ensayo = false)
+        assertEquals(listOf("home", "lanzar", "tap", "home"), esc.eventos)
+    }
+
+    @Test
+    fun `tambien vuelve al home despues de un ensayo`() = runTest {
+        val esc = Escenario(inicial = colapsado, trasTap = expandido)
+        esc.runner().ejecutar(peticion, ensayo = true)
+        assertEquals(listOf("home", "lanzar", "home"), esc.eventos)
     }
 
     @Test

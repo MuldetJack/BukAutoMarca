@@ -12,3 +12,8 @@ fun interface NodeClicker {
 fun interface AppLauncher {
     fun lanzar(): Boolean
 }
+
+fun interface HomeNavigator {
+    /** Deja el launcher al frente. `false` si el sistema rechazó la acción. */
+    fun irAlHome(): Boolean
+}

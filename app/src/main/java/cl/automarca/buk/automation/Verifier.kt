@@ -27,15 +27,11 @@ class Verifier {
         if (pendientesAntes?.colapsado == true && pendientesDespues?.colapsado == false) {
             return true
         }
-        return huella(antes) != huella(despues)
+        return antes.huella() != despues.huella()
     }
 
     private fun contenedorPendientes(arbol: NodeRef): Bounds? =
         arbol.recorrer().firstOrNull { it.viewId == ID_PENDIENTES }?.bounds
-
-    /** Firma estructural: ids, textos y bounds de todos los nodos. */
-    private fun huella(arbol: NodeRef): String =
-        arbol.recorrer().joinToString("|") { "${it.viewId}/${it.texto}/${it.bounds}" }
 
     private companion object {
         const val ID_PENDIENTES = "pending-marks-container"
