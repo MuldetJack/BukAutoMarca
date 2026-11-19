@@ -16,6 +16,112 @@ Rama de origen: `feat/buk-auto-marca`, HEAD `2c7bd42`. `applicationId` `cl.autom
 
 ---
 
+## 0. Setup
+
+Esta sección te lleva de `git clone` a un APK instalado. **El procedimiento completo
+de permisos —que es la parte que de verdad decide si la app funciona o no— está en
+[`docs/SETUP.md`](docs/SETUP.md)**; acá va solo lo mínimo para compilar y el índice de
+lo que falta hacer después.
+
+### 0.1 Requisitos
+
+| Qué | Versión | Nota |
+|---|---|---|
+| Android SDK Platform | **35** (`compileSdk`/`targetSdk`) | Instalable desde el SDK Manager de Android Studio |
+| JDK para compilar la app | **17** | Fijado vía `kotlin { jvmToolchain(17) }`; Gradle lo descarga si falta |
+| JDK para el daemon de Gradle | **25** | Declarado en `gradle/gradle-daemon-jvm.properties`; se auto-aprovisiona |
+| Gradle | **9.6.0** | Vía wrapper (`./gradlew`) — no instales Gradle a mano |
+| AGP | **9.4.1** | Ver nota sobre `android.disallowKotlinSourceSets` abajo |
+| Kotlin | **2.2.10** | Con KSP `2.2.10-2.0.2` para Room |
+| Teléfono | **Android 13+** (`minSdk` 33) | Con **Buk Asistencia Colaborador** (`cl.buk.asistencia.personal`) instalada **y con sesión iniciada** |
+
+La app no maneja credenciales de Buk. Si Buk pide login al abrir, la automatización no
+sabe qué hacer con eso y falla con `BOTON_NO_ENCONTRADO`.
+
+### 0.2 Ruta del SDK — `local.properties`
+
+`local.properties` está en `.gitignore` porque contiene una ruta absoluta de tu
+máquina. **No viene en el clone: hay que crearlo.** Dos opciones, equivalentes:
+
+```bash
+# Opción A — crear el archivo (lo que hace Android Studio al abrir el proyecto)
+echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties   # macOS
+echo "sdk.dir=$HOME/Android/Sdk"         > local.properties   # Linux
+
+# Opción B — exportar la variable de entorno, sin archivo
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+```
+
+Si abres el proyecto en Android Studio, se genera solo y puedes saltarte este paso.
+
+### 0.3 Compilar, instalar y probar
+
+```bash
+./gradlew assembleDebug          # compila el APK de debug
+./gradlew installDebug           # instala en el dispositivo conectado por adb
+```
+
+Para la primera instalación necesitas cable USB con depuración USB activa en el
+teléfono.
+
+```bash
+./gradlew test                   # 131 tests unitarios (JVM, sin dispositivo)
+./gradlew connectedAndroidTest   # 15 tests instrumentados (requiere dispositivo)
+```
+
+Ver §8 para qué cubre cada suite y, sobre todo, qué **no** cubre.
+
+> **Sobre `versionName`.** Quedó fijo en `0.1.0` durante todo el desarrollo. Si
+> instalas varios builds durante pruebas, `adb shell dumpsys package cl.automarca.buk |
+> grep versionName` **no te va a decir cuál está instalado**. Usa el hash de commit o
+> el SHA-256 del APK.
+
+> **Sobre AGP 9 y KSP.** `gradle.properties` fija
+> `android.disallowKotlinSourceSets=false`. AGP 9 trae compilación Kotlin incorporada y
+> por defecto prohíbe que plugins como KSP (que Room necesita) agreguen source sets por
+> el DSL antiguo. La bandera restaura el comportamiento previo hasta que KSP soporte
+> "built-in Kotlin" de forma nativa. Si la quitas, el build rompe en el procesamiento
+> de Room.
+
+### 0.4 Permisos — el paso que no se puede saltar
+
+Compilar e instalar no deja la app operativa. Hacen falta **cinco** concesiones
+manuales, y ninguna se puede dar por `adb` en un build `user`/release-keys
+(`WRITE_SECURE_SETTINGS` y `MANAGE_APP_OPS_MODES` no están disponibles para el shell de
+adb — verificado en el equipo de referencia):
+
+1. **Servicio de accesibilidad** — el que más gente se salta; sin esto no pasa nada
+2. **Alarmas exactas** (`USE_EXACT_ALARM`)
+3. **Notificaciones** (`POST_NOTIFICATIONS`)
+4. **Mostrar sobre otras apps** (`SYSTEM_ALERT_WINDOW`) — dependencia dura: sin esto
+   la marca programada no puede abrir Buk desde background
+5. **Batería sin optimizar / autoinicio** — específico de ColorOS/OxygenOS
+
+La pantalla principal de la app trae una tarjeta de permisos que detecta en vivo
+cuáles faltan y abre la pantalla de Ajustes de cada uno. Cuando diga **"Todo listo."**,
+estás. El paso a paso con capturas de cada menú está en
+[`docs/SETUP.md` §2](docs/SETUP.md).
+
+### 0.5 Antes de marcar de verdad
+
+La app arranca con `modoEnsayo = true` **a propósito**: una instalación nueva no puede
+generar marcas reales hasta que alguien lo desactive a mano. Las marcas alimentan
+nómina.
+
+Corre el ensayo primero (`"Entrada ahora"` en la pantalla principal): debe abrir Buk,
+localizar el botón y **detenerse antes de tocarlo**, dejando una fila de historial como
+`Ensayo: botón detectado en (540, 1003), sin tocar`.
+
+Pruébalo también **con el teléfono bloqueado**. En el equipo de referencia eso falla
+siempre (`PANTALLA_NO_CARGA`, ~16 s) porque el árbol de accesibilidad del WebView de
+Buk no se puebla detrás del keyguard — ver §4 sobre la marca diferida, que **no está
+validada en hardware**.
+
+Probado end-to-end en un **OnePlus CPH2409, Android 14 (ColorOS)**. Donde algo es
+específico de ese fabricante, `docs/SETUP.md` lo dice explícitamente.
+
+---
+
 ## 1. Por qué existe y cómo funciona, en una página
 
 Buk es de un tercero: no hay API ni código propio que tocar. La única vía de
