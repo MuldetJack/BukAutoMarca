@@ -18,7 +18,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -39,8 +41,22 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import cl.automarca.buk.R
 import cl.automarca.buk.data.MarkLogEntry
 import cl.automarca.buk.domain.MarkType
+import cl.automarca.buk.domain.Resultado
+import cl.automarca.buk.ui.theme.AzulBuk
+import cl.automarca.buk.ui.theme.Blanco
+import cl.automarca.buk.ui.theme.BukTheme
 import cl.automarca.buk.domain.ZONA
 import cl.automarca.buk.scheduler.MarkScheduler
 import java.time.DayOfWeek
@@ -78,207 +94,258 @@ fun MainScreen(vm: MainViewModel, onPedirNotificaciones: () -> Unit = {}) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            TarjetaPermisos(permisos, onRevisar = vm::refrescarPermisos, onPedirNotificaciones = onPedirNotificaciones)
-        }
+    Scaffold(
+        topBar = { BarraSuperior() },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(innerPadding).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                TarjetaPermisos(permisos, onRevisar = vm::refrescarPermisos, onPedirNotificaciones = onPedirNotificaciones)
+            }
 
-        item {
-            Card(Modifier.padding(4.dp)) {
-                Column(Modifier.padding(12.dp)) {
-                    Fila("Automatización activa", settings.habilitado) {
-                        vm.actualizar(settings.copy(habilitado = it))
-                    }
-                    // B5: todo lo que el usuario llega a saber de una marca llega por
-                    // Notifier, que no hace nada —en silencio— si POST_NOTIFICATIONS
-                    // está denegado; y sin accesibilidad o sin alarmas exactas la
-                    // automatización no puede siquiera intentarlo. Se avisa en el
-                    // switch mismo, sin bloquearlo: bloquearlo escondería el problema
-                    // detrás de un control muerto.
-                    if (settings.habilitado && !permisos.todosConcedidos) {
-                        Text(
-                            "Atención: faltan permisos (${permisos.faltantes.joinToString(", ")}). " +
-                                if (!permisos.notificaciones) {
-                                    "Sin el permiso de notificaciones no recibirás ningún aviso, " +
-                                        "ni siquiera cuando una marca falle."
-                                } else {
-                                    "La automatización puede no ejecutarse."
+            item {
+                Card(Modifier.padding(4.dp), colors = coloresTarjeta()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Fila("Automatización activa", settings.habilitado) {
+                            vm.actualizar(settings.copy(habilitado = it))
+                        }
+                        // B5: todo lo que el usuario llega a saber de una marca llega por
+                        // Notifier, que no hace nada —en silencio— si POST_NOTIFICATIONS
+                        // está denegado; y sin accesibilidad o sin alarmas exactas la
+                        // automatización no puede siquiera intentarlo. Se avisa en el
+                        // switch mismo, sin bloquearlo: bloquearlo escondería el problema
+                        // detrás de un control muerto.
+                        if (settings.habilitado && !permisos.todosConcedidos) {
+                            Text(
+                                "Atención: faltan permisos (${permisos.faltantes.joinToString(", ")}). " +
+                                    if (!permisos.notificaciones) {
+                                        "Sin el permiso de notificaciones no recibirás ningún aviso, " +
+                                            "ni siquiera cuando una marca falle."
+                                    } else {
+                                        "La automatización puede no ejecutarse."
+                                    },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        // C2 (spec §5.8): un toque perdido en este switch es la única
+                        // acción que convierte una app inofensiva en una que escribe
+                        // registros reales de asistencia, que alimentan nómina. Se
+                        // confirma SOLO en la transición ensayo -> real; volver a ensayo
+                        // no pide nada, porque no tiene consecuencias.
+                        Fila("Modo ensayo (No marca)", settings.modoEnsayo) { activado ->
+                            if (activado) vm.actualizar(settings.copy(modoEnsayo = true))
+                            else confirmarReal = true
+                        }
+                        if (confirmarReal) {
+                            AlertDialog(
+                                onDismissRequest = { confirmarReal = false },
+                                title = { Text("¿Marcar de verdad?") },
+                                text = {
+                                    Text(
+                                        "En modo real la app tocará el botón de Buk y la marca quedará " +
+                                            "registrada de verdad: alimenta nómina y no se puede deshacer " +
+                                            "desde acá. En modo ensayo se ejecuta todo el flujo salvo el " +
+                                            "toque final.",
+                                    )
                                 },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    // C2 (spec §5.8): un toque perdido en este switch es la única
-                    // acción que convierte una app inofensiva en una que escribe
-                    // registros reales de asistencia, que alimentan nómina. Se
-                    // confirma SOLO en la transición ensayo -> real; volver a ensayo
-                    // no pide nada, porque no tiene consecuencias.
-                    Fila("Modo ensayo (no marca de verdad)", settings.modoEnsayo) { activado ->
-                        if (activado) vm.actualizar(settings.copy(modoEnsayo = true))
-                        else confirmarReal = true
-                    }
-                    if (confirmarReal) {
-                        AlertDialog(
-                            onDismissRequest = { confirmarReal = false },
-                            title = { Text("¿Marcar de verdad?") },
-                            text = {
-                                Text(
-                                    "En modo real la app tocará el botón de Buk y la marca quedará " +
-                                        "registrada de verdad: alimenta nómina y no se puede deshacer " +
-                                        "desde acá. En modo ensayo se ejecuta todo el flujo salvo el " +
-                                        "toque final.",
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(onClick = {
-                                    confirmarReal = false
-                                    vm.actualizar(settings.copy(modoEnsayo = false))
-                                }) { Text("Sí, marcar de verdad") }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { confirmarReal = false }) {
-                                    Text("Cancelar, seguir en ensayo")
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        confirmarReal = false
+                                        vm.actualizar(settings.copy(modoEnsayo = false))
+                                    }) { Text("Sí, marcar de verdad") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { confirmarReal = false }) {
+                                        Text("Cancelar, seguir en ensayo")
+                                    }
+                                },
+                            )
+                        }
+
+                        // C1 (spec §5.8): horas y días eran Text de solo lectura y no había
+                        // UI alguna para los días, con todo clavado en los valores por
+                        // defecto — mientras la descripción del servicio de accesibilidad
+                        // promete "a los horarios que configures". Todo pasa por
+                        // vm.actualizar, que rearma la cadena en cada cambio.
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                elegirHora(context, settings.horaEntrada) {
+                                    vm.actualizar(settings.copy(horaEntrada = it))
                                 }
-                            },
-                        )
-                    }
+                            }) { Text("Entrada: ${hhmm(settings.horaEntrada)}") }
+                            Button(onClick = {
+                                elegirHora(context, settings.horaSalida) {
+                                    vm.actualizar(settings.copy(horaSalida = it))
+                                }
+                            }) { Text("Salida: ${hhmm(settings.horaSalida)}") }
+                        }
 
-                    // C1 (spec §5.8): horas y días eran Text de solo lectura y no había
-                    // UI alguna para los días, con todo clavado en los valores por
-                    // defecto — mientras la descripción del servicio de accesibilidad
-                    // promete "a los horarios que configures". Todo pasa por
-                    // vm.actualizar, que rearma la cadena en cada cambio.
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            elegirHora(context, settings.horaEntrada) {
-                                vm.actualizar(settings.copy(horaEntrada = it))
-                            }
-                        }) { Text("Entrada: ${hhmm(settings.horaEntrada)}") }
-                        Button(onClick = {
-                            elegirHora(context, settings.horaSalida) {
-                                vm.actualizar(settings.copy(horaSalida = it))
-                            }
-                        }) { Text("Salida: ${hhmm(settings.horaSalida)}") }
-                    }
-
-                    Text("Días activos", style = MaterialTheme.typography.bodyMedium)
-                    SelectorDias(settings.diasActivos) { dias ->
-                        vm.actualizar(settings.copy(diasActivos = dias))
-                    }
-                    if (settings.diasActivos.isEmpty()) {
+                        Text("Días activos", style = MaterialTheme.typography.bodyMedium)
+                        SelectorDias(settings.diasActivos) { dias ->
+                            vm.actualizar(settings.copy(diasActivos = dias))
+                        }
+                        if (settings.diasActivos.isEmpty()) {
+                            Text(
+                                "Sin días activos no se programará ninguna marca.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        val siguiente = proxima
                         Text(
-                            "Sin días activos no se programará ninguna marca.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            if (siguiente == null) "Sin marcas programadas"
+                            else "Próxima: ${siguiente.tipo.textoVisible} el " +
+                                "${siguiente.programadaPara.toLocalDate()} a las " +
+                                "${siguiente.programadaPara.toLocalTime()}",
                         )
+
+                        // B3: la pausa se muestra solo mientras está realmente vigente.
+                        // MarkScheduler y GuardaEjecucion ya dejan de honrar una fecha
+                        // pasada, pero el valor rancio seguía en disco y la pantalla seguía
+                        // diciendo "Pausado hasta el … inclusive" días después de que las
+                        // marcas se habían reanudado solas. El ViewModel lo limpia al
+                        // arrancar; esto cubre el caso de la pantalla abierta cruzando la
+                        // medianoche.
+                        val pausa = settings.pausadoHasta?.takeIf { !it.isBefore(LocalDate.now(ZONA)) }
+                        if (pausa != null) Text("Pausado hasta el $pausa inclusive")
+                        // C3 (spec §13): antes solo existía "Pausar hoy", así que unas
+                        // vacaciones o un fin de semana largo no se podían expresar aunque
+                        // pausadoHasta aceptara cualquier fecha. El horizonte de búsqueda de
+                        // MarkScheduler se extiende con la pausa (ver MarkScheduler.horizonte),
+                        // así que una pausa larga ya no deja la cadena sin próxima marca.
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (pausa == null) {
+                                Button(onClick = { vm.pausarHasta(LocalDate.now(ZONA)) }) {
+                                    Text("Pausar hoy")
+                                }
+                            }
+                            Button(onClick = {
+                                elegirFecha(context, pausa ?: LocalDate.now(ZONA)) { vm.pausarHasta(it) }
+                            }) { Text(if (pausa == null) "Pausar hasta…" else "Cambiar fecha") }
+                            if (pausa != null) {
+                                Button(onClick = { vm.pausarHasta(null) }) { Text("Reanudar") }
+                            }
+                        }
                     }
-                    val siguiente = proxima
-                    Text(
-                        if (siguiente == null) "Sin marcas programadas"
-                        else "Próxima: ${siguiente.tipo.textoVisible} el " +
-                            "${siguiente.programadaPara.toLocalDate()} a las " +
-                            "${siguiente.programadaPara.toLocalTime()}",
+                }
+            }
+
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Naranjo (secondary) y no teal: en el diseño el naranjo es el color
+                    // de la acción destacada —el botón flotante del carrito— y estas dos
+                    // son las únicas acciones de la pantalla que disparan una marca.
+                    Button(onClick = { vm.ejecutarAhora(MarkType.ENTRADA) }, colors = coloresAccion()) {
+                        Text("Entrada ahora")
+                    }
+                    Button(onClick = { vm.ejecutarAhora(MarkType.SALIDA) }, colors = coloresAccion()) {
+                        Text("Salida ahora")
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Historial", style = MaterialTheme.typography.titleMedium)
+                    // "anterior" en la etiqueta misma, no solo en el diálogo: el botón
+                    // tiene que ser incapaz de sorprender. Lo que NO borra —las filas de
+                    // hoy— es lo que GuardaEjecucion.yaMarcadoHoy lee para impedir una
+                    // segunda marca el mismo día; ver MainViewModel.limpiarHistorialAnterior.
+                    if (historial.isNotEmpty()) {
+                        TextButton(onClick = { confirmarLimpieza = true }) {
+                            Text("Limpiar historial anterior")
+                        }
+                    }
+                }
+                // Dentro del MISMO item que el botón que lo abre, igual que el diálogo de
+                // "marcar de verdad": un item de LazyColumn solo existe mientras está
+                // compuesto, así que un diálogo en un item aparte podría desmontarse si su
+                // item saliera de la ventana de composición. Atado al botón no puede pasar.
+                if (confirmarLimpieza) {
+                    AlertDialog(
+                        onDismissRequest = { confirmarLimpieza = false },
+                        title = { Text("¿Borrar el historial anterior?") },
+                        text = {
+                            Text(
+                                "Se borrarán las marcas de días anteriores. Las de hoy se " +
+                                    "conservan a propósito: la app las lee para no marcar dos " +
+                                    "veces el mismo día. Esto no se puede deshacer.",
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                confirmarLimpieza = false
+                                vm.limpiarHistorialAnterior { ok ->
+                                    if (!ok) {
+                                        Toast.makeText(
+                                            context,
+                                            "No se pudo borrar el historial anterior.",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                    }
+                                }
+                            }) { Text("Sí, borrar lo anterior") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { confirmarLimpieza = false }) { Text("Cancelar") }
+                        },
                     )
-
-                    // B3: la pausa se muestra solo mientras está realmente vigente.
-                    // MarkScheduler y GuardaEjecucion ya dejan de honrar una fecha
-                    // pasada, pero el valor rancio seguía en disco y la pantalla seguía
-                    // diciendo "Pausado hasta el … inclusive" días después de que las
-                    // marcas se habían reanudado solas. El ViewModel lo limpia al
-                    // arrancar; esto cubre el caso de la pantalla abierta cruzando la
-                    // medianoche.
-                    val pausa = settings.pausadoHasta?.takeIf { !it.isBefore(LocalDate.now(ZONA)) }
-                    if (pausa != null) Text("Pausado hasta el $pausa inclusive")
-                    // C3 (spec §13): antes solo existía "Pausar hoy", así que unas
-                    // vacaciones o un fin de semana largo no se podían expresar aunque
-                    // pausadoHasta aceptara cualquier fecha. El horizonte de búsqueda de
-                    // MarkScheduler se extiende con la pausa (ver MarkScheduler.horizonte),
-                    // así que una pausa larga ya no deja la cadena sin próxima marca.
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (pausa == null) {
-                            Button(onClick = { vm.pausarHasta(LocalDate.now(ZONA)) }) {
-                                Text("Pausar hoy")
-                            }
-                        }
-                        Button(onClick = {
-                            elegirFecha(context, pausa ?: LocalDate.now(ZONA)) { vm.pausarHasta(it) }
-                        }) { Text(if (pausa == null) "Pausar hasta…" else "Cambiar fecha") }
-                        if (pausa != null) {
-                            Button(onClick = { vm.pausarHasta(null) }) { Text("Reanudar") }
-                        }
-                    }
                 }
             }
-        }
 
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.ejecutarAhora(MarkType.ENTRADA) }) { Text("Entrada ahora") }
-                Button(onClick = { vm.ejecutarAhora(MarkType.SALIDA) }) { Text("Salida ahora") }
+            items(historial) { entrada ->
+                FilaHistorial(entrada)
+                HorizontalDivider()
             }
-        }
-
-        item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Historial", style = MaterialTheme.typography.titleMedium)
-                // "anterior" en la etiqueta misma, no solo en el diálogo: el botón
-                // tiene que ser incapaz de sorprender. Lo que NO borra —las filas de
-                // hoy— es lo que GuardaEjecucion.yaMarcadoHoy lee para impedir una
-                // segunda marca el mismo día; ver MainViewModel.limpiarHistorialAnterior.
-                if (historial.isNotEmpty()) {
-                    TextButton(onClick = { confirmarLimpieza = true }) {
-                        Text("Limpiar historial anterior")
-                    }
-                }
-            }
-            // Dentro del MISMO item que el botón que lo abre, igual que el diálogo de
-            // "marcar de verdad": un item de LazyColumn solo existe mientras está
-            // compuesto, así que un diálogo en un item aparte podría desmontarse si su
-            // item saliera de la ventana de composición. Atado al botón no puede pasar.
-            if (confirmarLimpieza) {
-                AlertDialog(
-                    onDismissRequest = { confirmarLimpieza = false },
-                    title = { Text("¿Borrar el historial anterior?") },
-                    text = {
-                        Text(
-                            "Se borrarán las marcas de días anteriores. Las de hoy se " +
-                                "conservan a propósito: la app las lee para no marcar dos " +
-                                "veces el mismo día. Esto no se puede deshacer.",
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            confirmarLimpieza = false
-                            vm.limpiarHistorialAnterior { ok ->
-                                if (!ok) {
-                                    Toast.makeText(
-                                        context,
-                                        "No se pudo borrar el historial anterior.",
-                                        Toast.LENGTH_LONG,
-                                    ).show()
-                                }
-                            }
-                        }) { Text("Sí, borrar lo anterior") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { confirmarLimpieza = false }) { Text("Cancelar") }
-                    },
-                )
-            }
-        }
-
-        items(historial) { entrada ->
-            FilaHistorial(entrada)
-            HorizontalDivider()
         }
     }
+}
+
+/**
+ * Barra superior con la marca "·buk·" centrada sobre el azul del logo.
+ *
+ * El recurso es `logo_buk`, un vector: los cinco contornos de glifo (los dos
+ * puntos, la b, la u y la k) rescatados de `code_generated_image.xml` y
+ * repintados a blanco. Al ser vector no hay densidades que mantener ni pérdida
+ * al escalar, que importa acá porque la marca tiene trazos finos y los puntos de
+ * los costados son chicos.
+ *
+ * Por qué no el ícono de la app: ese logo es un cuadrado denso de tres líneas
+ * ("·buk·" + "Asistencia" + "Auto"), pensado para un lanzador. A la altura que
+ * cabe en una barra (64 dp) el texto quedaba ilegible. La marca sola se lee
+ * perfecto a 28 dp.
+ *
+ * `CenterAlignedTopAppBar` y no `TopAppBar`: la variante normal alinea a la
+ * izquierda.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BarraSuperior() {
+    CenterAlignedTopAppBar(
+        title = {
+            Image(
+                painter = painterResource(R.drawable.code_generated_image),
+                // El nombre de la app, no "logo": un lector de pantalla tiene que
+                // decir dónde está parado el usuario, no describir el dibujo.
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier.height(68.dp),
+            )
+        },
+        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+            // El azul de la marca, no un rol del ColorScheme: esta franja es
+            // identidad, y el teal del diseño sigue mandando en el resto.
+            containerColor = AzulBuk,
+            titleContentColor = Blanco,
+        ),
+    )
 }
 
 /**
@@ -293,7 +360,7 @@ private fun TarjetaPermisos(
     onPedirNotificaciones: () -> Unit,
 ) {
     val context = LocalContext.current
-    Card(Modifier.padding(4.dp)) {
+    Card(Modifier.padding(4.dp), colors = coloresTarjeta()) {
         Column(Modifier.padding(12.dp)) {
             Text("Permisos", style = MaterialTheme.typography.titleMedium)
             if (permisos.todosConcedidos) {
@@ -528,4 +595,164 @@ private fun elegirFecha(context: Context, actual: LocalDate, onElegida: (LocalDa
     } catch (_: Exception) {
         Toast.makeText(context, "No se pudo abrir el selector de fecha.", Toast.LENGTH_LONG).show()
     }
+}
+
+/**
+ * Botón de acción destacada: naranjo sobre blanco. En el diseño este color está
+ * reservado para una sola cosa por pantalla, así que acá lo usan únicamente
+ * "Entrada ahora" y "Salida ahora"; el resto de los botones se queda con el teal
+ * de `primary`, que es la identidad.
+ */
+@Composable
+private fun coloresAccion() = ButtonDefaults.buttonColors(
+    containerColor = MaterialTheme.colorScheme.secondary,
+    contentColor = MaterialTheme.colorScheme.onSecondary,
+)
+
+/**
+ * Tarjeta blanca sobre el fondo gris claro. El `Card` por defecto de Material 3 usa
+ * `surfaceContainerLow`, que sobre este fondo queda casi del mismo tono y borra la
+ * separación entre tarjeta y pantalla — justo el contraste que el diseño sí tiene.
+ */
+@Composable
+private fun coloresTarjeta() = CardDefaults.cardColors(
+    containerColor = MaterialTheme.colorScheme.surface,
+    contentColor = MaterialTheme.colorScheme.onSurface,
+)
+
+// ---------------------------------------------------------------------------
+// Previews
+//
+// MainScreen recibe el MainViewModel, que abre Room y lee SharedPreferences: no
+// se puede instanciar en el panel de Android Studio. Por eso los previews son de
+// los composables sin estado de este archivo, alimentados con datos de muestra.
+// Todos envuelven en BukTheme, que es el punto: sirven para ver el sistema visual
+// sin compilar, instalar y navegar hasta la pantalla.
+// ---------------------------------------------------------------------------
+
+private val PERMISOS_FALTANTES = EstadoPermisos(
+    accesibilidad = false,
+    alarmaExacta = true,
+    notificaciones = true,
+    overlay = false,
+    bateriaSinOptimizar = false,
+)
+
+@Preview(name = "Permisos faltantes", showBackground = true, backgroundColor = 0xFFF6F6F6)
+@Composable
+private fun PreviewTarjetaPermisosFaltantes() {
+    BukTheme {
+        TarjetaPermisos(PERMISOS_FALTANTES, onRevisar = {}, onPedirNotificaciones = {})
+    }
+}
+
+@Preview(name = "Permisos completos", showBackground = true, backgroundColor = 0xFFF6F6F6)
+@Composable
+private fun PreviewTarjetaPermisosOk() {
+    BukTheme {
+        TarjetaPermisos(
+            EstadoPermisos(
+                accesibilidad = true,
+                alarmaExacta = true,
+                notificaciones = true,
+                overlay = true,
+                bateriaSinOptimizar = true,
+            ),
+            onRevisar = {},
+            onPedirNotificaciones = {},
+        )
+    }
+}
+
+/**
+ * Los cuatro desenlaces que el historial sabe mostrar, juntos. Es el preview que
+ * más sirve: `etiquetaHistorial` deriva el texto de la fila y el enum crudo
+ * miente (una abstención y una diferida también son `FALLO`), así que ver las
+ * cuatro en fila es la forma rápida de comprobar que cada una dice lo suyo.
+ */
+@Preview(name = "Historial: los cuatro casos", showBackground = true)
+@Composable
+private fun PreviewFilasHistorial() {
+    val base = 1_763_560_000_000L
+    BukTheme {
+        Column(Modifier.padding(12.dp)) {
+            FilaHistorial(
+                MarkLogEntry(
+                    epochMillis = base, tipo = MarkType.ENTRADA, modoEnsayo = false,
+                    resultado = Resultado.EXITO, detalle = "Marca confirmada (vía: botón cambió a Salida)",
+                    duracionMs = 8_420,
+                ),
+            )
+            FilaHistorial(
+                MarkLogEntry(
+                    epochMillis = base, tipo = MarkType.SALIDA, modoEnsayo = true,
+                    resultado = Resultado.EXITO, detalle = "Ensayo: botón detectado en (540, 1003), sin tocar",
+                    duracionMs = 6_110,
+                ),
+            )
+            FilaHistorial(
+                MarkLogEntry(
+                    epochMillis = base, tipo = MarkType.ENTRADA, modoEnsayo = false,
+                    resultado = Resultado.INDETERMINADO,
+                    detalle = "Se tocó el botón pero no se pudo confirmar. Verifica manualmente en Buk.",
+                    duracionMs = 19_300,
+                ),
+            )
+            FilaHistorial(
+                MarkLogEntry(
+                    epochMillis = base, tipo = MarkType.SALIDA, modoEnsayo = false,
+                    resultado = Resultado.FALLO, detalle = "PANTALLA_NO_CARGA tras 15 s",
+                    duracionMs = 15_880,
+                ),
+            )
+        }
+    }
+}
+
+@Preview(name = "Selector de días", showBackground = true)
+@Composable
+private fun PreviewSelectorDias() {
+    BukTheme {
+        Column(Modifier.padding(12.dp)) {
+            SelectorDias(
+                seleccionados = setOf(
+                    DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
+                    DayOfWeek.THURSDAY, DayOfWeek.FRIDAY,
+                ),
+                onCambio = {},
+            )
+        }
+    }
+}
+
+/**
+ * Los dos botones de acción en el naranjo del diseño, al lado de uno normal en
+ * teal. Existe para ver la jerarquía de un vistazo: si el naranjo deja de
+ * destacar sobre el teal, el sistema de color se rompió.
+ */
+@Preview(name = "Botones: acción vs normal", showBackground = true)
+@Composable
+private fun PreviewBotones() {
+    BukTheme {
+        Column(Modifier.padding(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {}, colors = coloresAccion()) { Text("Entrada ahora") }
+                Button(onClick = {}, colors = coloresAccion()) { Text("Salida ahora") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {}) { Text("Pausar hoy") }
+                Button(onClick = {}) { Text("Pausar hasta...") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {}) { Text("Cancelar") }
+                Button(onClick = {}, enabled = false) { Text("Deshabilitado") }
+            }
+        }
+    }
+}
+
+@Preview(name = "Barra superior", showBackground = true, backgroundColor = 0xFF27409C)
+@Composable
+private fun PreviewBarraSuperior() {
+    BukTheme { BarraSuperior() }
 }

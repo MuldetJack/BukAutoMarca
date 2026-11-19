@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.lifecycle.viewmodel.compose.viewModel
+import cl.automarca.buk.ui.theme.BukTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -18,8 +19,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         pedirNotificacionesSiCorresponde()
         setContent {
-            MaterialTheme {
-                Surface {
+            BukTheme {
+                // color = background del esquema: el diseño apila tarjetas blancas
+                // sobre un gris muy claro, y un Surface sin color las dejaría
+                // blanco-sobre-blanco, sin separación visible entre tarjeta y fondo.
+                Surface(color = MaterialTheme.colorScheme.background) {
                     val vm: MainViewModel = viewModel()
                     MainScreen(
                         vm,
