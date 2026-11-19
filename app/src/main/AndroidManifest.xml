@@ -1,7 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+      Las alarmas exactas cambiaron de regimen tres veces y hacen falta las dos
+      declaraciones para cubrir minSdk 30..targetSdk 35:
+        - API <= 30: setExactAndAllowWhileIdle no pide permiso alguno. Ninguna de
+          las dos lineas aplica, y EstadoPermisos.alarmaExacta devuelve true por
+          construccion.
+        - API 31-32: hace falta SCHEDULE_EXACT_ALARM, que el usuario puede revocar.
+          maxSdkVersion="32" evita pedirlo donde ya no corresponde.
+        - API 33+: USE_EXACT_ALARM, concedido de entrada y no revocable, que es el
+          regimen adecuado para una app cuyo proposito es marcar a una hora exacta.
+    -->
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Permiso de runtime solo en API 33+; en versiones anteriores se ignora. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

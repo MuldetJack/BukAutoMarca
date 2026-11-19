@@ -1,5 +1,6 @@
 package cl.automarca.buk.ui
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,19 +16,32 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pedirNotificaciones.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        pedirNotificacionesSiCorresponde()
         setContent {
             MaterialTheme {
                 Surface {
                     val vm: MainViewModel = viewModel()
                     MainScreen(
                         vm,
-                        onPedirNotificaciones = {
-                            pedirNotificaciones.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                        },
+                        onPedirNotificaciones = ::pedirNotificacionesSiCorresponde,
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * `POST_NOTIFICATIONS` es un permiso de runtime recién desde API 33. En API 30-32
+     * no existe: pedirlo no abre ningún diálogo y el callback vuelve denegado, así que
+     * lanzarlo es ruido. En esas versiones las notificaciones vienen habilitadas por
+     * defecto y solo se apagan desde Ajustes — por eso `EstadoPermisos` las consulta
+     * con `NotificationManagerCompat.areNotificationsEnabled()`, que es la pregunta
+     * correcta en todas las versiones, y `MainScreen` oculta el botón "Pedir" bajo
+     * API 33 dejando solo el que abre Ajustes.
+     */
+    private fun pedirNotificacionesSiCorresponde() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pedirNotificaciones.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 

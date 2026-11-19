@@ -5,6 +5,7 @@ import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings as AndroidSettings
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -307,19 +308,19 @@ private fun TarjetaPermisos(
                 }
                 if (!permisos.alarmaExacta) {
                     FilaPermisoFaltante("Alarmas exactas") {
-                        abrirAjustesPermiso(
-                            context,
-                            Intent(
-                                AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                                Uri.parse("package:${context.packageName}"),
-                            ),
-                        )
+                        abrirAjustesPermiso(context, intentAlarmasExactas(context))
                     }
                 }
                 if (!permisos.notificaciones) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Notificaciones", Modifier.weight(1f))
-                        Button(onClick = onPedirNotificaciones) { Text("Pedir") }
+                        // "Pedir" solo tiene sentido donde POST_NOTIFICATIONS es un
+                        // permiso de runtime (API 33+). Bajo esa versión el diálogo no
+                        // existe y el botón no haría nada: queda solo "Ajustes", que sí
+                        // lleva al único lugar donde se pueden reactivar.
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            Button(onClick = onPedirNotificaciones) { Text("Pedir") }
+                        }
                         Button(
                             onClick = {
                                 abrirAjustesPermiso(
@@ -374,6 +375,27 @@ private fun TarjetaPermisos(
  * caída de la ronda anterior con otro nombre, y el costo de atraparla de más es un
  * Toast; el de atraparla de menos es perder el único camino de setup del equipo.
  */
+/**
+ * `ACTION_REQUEST_SCHEDULE_EXACT_ALARM` es de API 31. La rama de abajo es
+ * inalcanzable en la práctica —en API 30 `EstadoPermisos.alarmaExacta` siempre es
+ * `true`, así que esta fila no se renderiza— pero existe para que la constante no se
+ * referencie jamás en un dispositivo que no la tiene: la invariante queda acá, al
+ * lado del uso, y no dependiendo de que nadie cambie `Permisos.kt`. En API 30 cae a
+ * la pantalla de detalles de la app, que existe en todas las versiones.
+ */
+private fun intentAlarmasExactas(context: Context): Intent =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Intent(
+            AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+            Uri.parse("package:${context.packageName}"),
+        )
+    } else {
+        Intent(
+            AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}"),
+        )
+    }
+
 private fun abrirAjustesPermiso(context: Context, intent: Intent) {
     try {
         context.startActivity(intent)
