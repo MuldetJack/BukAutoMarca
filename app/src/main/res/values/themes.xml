@@ -1,0 +1,12 @@
+<resources>
+    <!--
+      No Material/AppCompat theme is declared as a dependency (Compose Material3 ships no XML
+      themes), so this extends a framework-only DayNight theme. Theme.DeviceDefault.DayNight
+      (API 31+) has no NoActionBar variant in the platform, so NoActionBar is applied here
+      via windowNoTitle/windowActionBar instead.
+    -->
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+    </style>
+</resources>

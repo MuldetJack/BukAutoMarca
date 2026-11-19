@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+    <queries>
+        <package android:name="cl.buk.asistencia.personal" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".scheduler.AlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="cl.automarca.buk.MARCAR" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          Cierra la ventana de espera de una marca diferida (pantalla bloqueada a
+          la hora programada). Receptor propio, no una rama de AlarmReceiver: este
+          camino no debe poder terminar en un tap, y el componente destino forma
+          parte de la identidad de un PendingIntent, asi que separarlo tambien
+          impide cualquier colision con las alarmas que si marcan.
+        -->
+        <receiver
+            android:name=".scheduler.ExpiracionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="cl.automarca.buk.EXPIRO_DIFERIDA" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          BOOT_COMPLETED no es el unico momento en que Android borra las alarmas de
+          la app: tambien las borra al reemplazar el paquete (actualizacion) y al
+          forzar la detencion desde Ajustes o desde el gestor de bateria del
+          fabricante — y en ninguno de esos dos casos emite BOOT_COMPLETED. Sin
+          MY_PACKAGE_REPLACED, una actualizacion dejaba la cadena muerta en
+          silencio. El force-stop no emite ningun broadcast a la propia app: ese
+          caso lo cubre MainViewModel.init, que reprograma al abrir la app.
+        -->
+        <receiver
+            android:name=".scheduler.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          R12 (brief Tarea 10): servicio en primer plano que corre la automatización
+          real, arrancado por EjecucionCoordinator tanto desde AlarmReceiver (vía
+          goAsync) como desde la UI manual. Tipo shortService: la tarea completa
+          dura decenas de segundos, muy por debajo del límite de ese tipo, y no
+          exige un permiso de tipo adicional ni una declaración de "special use".
+        -->
+        <service
+            android:name=".scheduler.EjecucionService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
+
+        <service
+            android:name=".automation.BukAccessibilityService"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+    </application>
+</manifest>

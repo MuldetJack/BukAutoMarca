@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Buk Auto Marca</string>
+    <string name="accesibilidad_descripcion">
+        Permite marcar entrada y salida en la app de Buk de forma automática,
+        a los horarios que configures. Solo actúa sobre la app de Buk.
+    </string>
+</resources>
