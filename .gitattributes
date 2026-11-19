@@ -1,0 +1,24 @@
+# Normaliza finales de linea a LF en el repositorio por defecto
+* text=auto eol=lf
+
+# Scripts de Windows: requieren CRLF para ejecutarse correctamente
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Script de Unix: siempre LF
+gradlew text eol=lf
+
+# Archivos binarios: sin conversion
+*.jar binary
+*.keystore binary
+*.jks binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ttf binary
+*.otf binary
+*.apk binary
+*.aab binary
+*.so binary
