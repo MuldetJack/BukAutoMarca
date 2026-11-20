@@ -444,10 +444,10 @@ private fun TarjetaPermisos(
  */
 /**
  * `ACTION_REQUEST_SCHEDULE_EXACT_ALARM` es de API 31. La rama de abajo es
- * inalcanzable en la práctica —en API 30 `EstadoPermisos.alarmaExacta` siempre es
+ * inalcanzable en la práctica —en API 29-30 `EstadoPermisos.alarmaExacta` siempre es
  * `true`, así que esta fila no se renderiza— pero existe para que la constante no se
  * referencie jamás en un dispositivo que no la tiene: la invariante queda acá, al
- * lado del uso, y no dependiendo de que nadie cambie `Permisos.kt`. En API 30 cae a
+ * lado del uso, y no dependiendo de que nadie cambie `Permisos.kt`. En API 29-30 cae a
  * la pantalla de detalles de la app, que existe en todas las versiones.
  */
 private fun intentAlarmasExactas(context: Context): Intent =

@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * `POST_NOTIFICATIONS` es un permiso de runtime recién desde API 33. En API 30-32
+     * `POST_NOTIFICATIONS` es un permiso de runtime recién desde API 33. En API 29-32
      * no existe: pedirlo no abre ningún diálogo y el callback vuelve denegado, así que
      * lanzarlo es ruido. En esas versiones las notificaciones vienen habilitadas por
      * defecto y solo se apagan desde Ajustes — por eso `EstadoPermisos` las consulta

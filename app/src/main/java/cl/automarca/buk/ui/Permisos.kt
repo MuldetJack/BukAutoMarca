@@ -41,14 +41,14 @@ data class EstadoPermisos(
         }
 
         /**
-         * `canScheduleExactAlarms()` existe desde API 31. En API 30 no solo no existe
+         * `canScheduleExactAlarms()` existe desde API 31. En API 29-30 no solo no existe
          * el método —llamarlo lanza `NoSuchMethodError` apenas se abre la pantalla
          * principal— sino que tampoco existe el permiso: `setExactAndAllowWhileIdle`
          * está disponible para cualquier app, así que en esas versiones la condición
          * se cumple por construcción y devolver `true` es el valor correcto, no un
          * fallback optimista.
          *
-         * Consecuencia para la UI: en API 30 la fila "Alarmas exactas" de la tarjeta
+         * Consecuencia para la UI: en API 29-30 la fila "Alarmas exactas" de la tarjeta
          * de permisos nunca se renderiza, que es justamente lo que mantiene fuera de
          * alcance la constante `ACTION_REQUEST_SCHEDULE_EXACT_ALARM` (API 31) en
          * `MainScreen`.

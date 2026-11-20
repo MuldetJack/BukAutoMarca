@@ -18,7 +18,7 @@ android {
 
     defaultConfig {
         applicationId = "cl.automarca.buk"
-        minSdk = 30
+        minSdk = 29
         targetSdk = 35
         versionCode = 1
         versionName = nombreVersion

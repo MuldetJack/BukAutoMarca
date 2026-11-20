@@ -5,7 +5,7 @@ App Android standalone que marca entrada y salida en **Buk Asistencia Colaborado
 configure, sin PC conectado y sin root.
 
 Rama de origen: `feat/buk-auto-marca`, HEAD `2c7bd42`. `applicationId` `cl.automarca.buk`,
-`minSdk` 30, `targetSdk` 35, `versionName` `0.1.0` (ver advertencia al final).
+`minSdk` 29, `targetSdk` 35, `versionName` `0.1.0` (ver advertencia al final).
 
 > **Nota sobre qué automatiza esto.** Buk reporta geolocalización en cada marca: una
 > marca automática sale con la ubicación real del teléfono en ese instante. Esta
@@ -33,25 +33,43 @@ lo que falta hacer después.
 | Gradle | **9.6.0** | Vía wrapper (`./gradlew`) — no instales Gradle a mano |
 | AGP | **9.4.1** | Ver nota sobre `android.disallowKotlinSourceSets` abajo |
 | Kotlin | **2.2.10** | Con KSP `2.2.10-2.0.2` para Room |
-| Teléfono | **Android 11+** (`minSdk` 30) | Con **Buk Asistencia Colaborador** (`cl.buk.asistencia.personal`) instalada **y con sesión iniciada**. Ver aviso de validación abajo |
+| Teléfono | **Android 10+** (`minSdk` 29) | Con **Buk Asistencia Colaborador** (`cl.buk.asistencia.personal`) instalada **y con sesión iniciada**. Ver aviso de validación abajo |
 
 La app no maneja credenciales de Buk. Si Buk pide login al abrir, la automatización no
 sabe qué hacer con eso y falla con `BOTON_NO_ENCONTRADO`.
 
-> **Android 11 y 12: compila y arranca, pero no está validado.** `minSdk` bajó de 33 a
-> 30 y el código ya no usa ninguna API ausente en esas versiones (lint limpio de
-> `NewApi`/`InlinedApi`). Lo que **no** se probó es la parte que de verdad decide si
-> esto funciona: leer el árbol de accesibilidad del WebView de Buk. Esa capa está
-> validada en un único equipo, OnePlus CPH2409 con **Android 14**; otra versión de
-> WebView puede poblar el árbol con otros tiempos, y los timeouts de `AWAIT_SCREEN`
-> (15 s) y `LOCATE` (10 s) se calibraron en API 34. Antes de confiar en un Android
-> 11/12, corre el modo ensayo (§0.5) en ese equipo.
+> **Android 10: la plataforma está verificada en hardware; la automatización no.**
+> `minSdk` bajó de 33 a 30 y luego a 29. El código no usa ninguna API ausente en esas
+> versiones (lint limpio de `NewApi`/`InlinedApi`), y el 2026-11-20 se instaló y corrió
+> un ensayo en un **Nexgo N82 con Android 10 (API 29, armeabi-v7a)**. Lo que ese ensayo
+> dejó establecido:
+>
+> - La app instala, arranca y renderiza sin crash.
+> - **`android:foregroundServiceType="shortService"` no rompe en API 29** aunque sea un
+>   valor de API 34. `startForeground(id, notif)` pide `FOREGROUND_SERVICE_TYPE_MANIFEST`,
+>   que el sistema resuelve al tipo del manifiesto y valida contra sí mismo, así que el
+>   bit desconocido no llega a lanzar. La prueba no es el log sino el historial de la
+>   propia app: quedó un `FALLO … (etapa: apertura de Buk)`, y ese registro solo lo
+>   escribe `ejecutarYRegistrar`, que corre **después** de que `startForeground()` tuvo
+>   éxito. Si hubiera lanzado, el `catch` de `onStartCommand` habría escrito el mensaje
+>   de `manejarFalloDeArranque`, que es otro.
+> - El servicio de accesibilidad opera: `GLOBAL_ACTION_HOME ok=true`.
+> - La fila "Alarmas exactas" de la tarjeta de permisos no se renderiza, que es lo que
+>   `EstadoPermisos` promete bajo API 31.
+>
+> Lo que ese ensayo **no** probó —porque el N82 no tenía Buk instalada, y por eso el
+> intento murió en `getLaunchIntentForPackage`— es la parte que de verdad decide si esto
+> funciona: leer el árbol de accesibilidad del WebView de Buk. Esa capa sigue validada en
+> un único equipo, OnePlus CPH2409 con **Android 14**; otra versión de WebView puede
+> poblar el árbol con otros tiempos, y los timeouts de `AWAIT_SCREEN` (15 s) y `LOCATE`
+> (10 s) se calibraron en API 34. Antes de confiar en un Android 10/11/12, instala Buk
+> con sesión iniciada y corre el modo ensayo (§0.5) en ese equipo.
+>
+> **Android 11 y 12 no se probaron en hardware en absoluto** — solo compilan.
 >
 > Las diferencias de permisos sí están cubiertas y son, en su mayoría, a favor: la
 > restricción de arrancar un foreground service desde background llegó en API 31, y el
-> permiso de alarma exacta también — en Android 11 ambas cosas son gratis. La tarjeta
-> de permisos refleja esto: en Android 11 la fila "Alarmas exactas" no aparece, porque
-> no hay nada que conceder.
+> permiso de alarma exacta también — en Android 10 y 11 ambas cosas son gratis.
 
 ### 0.2 Ruta del SDK — `local.properties`
 

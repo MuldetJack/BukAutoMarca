@@ -3,8 +3,8 @@
 
     <!--
       Las alarmas exactas cambiaron de regimen tres veces y hacen falta las dos
-      declaraciones para cubrir minSdk 30..targetSdk 35:
-        - API <= 30: setExactAndAllowWhileIdle no pide permiso alguno. Ninguna de
+      declaraciones para cubrir minSdk 29..targetSdk 35:
+        - API 29-30: setExactAndAllowWhileIdle no pide permiso alguno. Ninguna de
           las dos lineas aplica, y EstadoPermisos.alarmaExacta devuelve true por
           construccion.
         - API 31-32: hace falta SCHEDULE_EXACT_ALARM, que el usuario puede revocar.
